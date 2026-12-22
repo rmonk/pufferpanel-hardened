@@ -17,3 +17,4 @@ google.golang.org/grpc
 github.com/go-openapi/swag
 github.com/go-openapi/swag/yamlutils
 github.com/quic-go/quic-go
+github.com/go-chi/chi/v5
