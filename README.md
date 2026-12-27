@@ -91,6 +91,33 @@ fresh named volumes) and checks:
   and starts, and its process runs as uid 5657
 - a restart with the same volumes keeps the user, and the logs have no panics or permission errors
 
+## Backups
+
+`backup/puffer-save.sh` lets Backrest back up running Minecraft servers safely. As plan hooks it sends `save-off` and
+`save-all flush` to each running server, waits for "Saved the game", and sends `save-on` afterwards. PufferPanel's own
+backups can't do this: they refuse to run while the server is running, stay on the same disk and are never rotated.
+
+Setup, in the Backrest container's `/config/pufferpanel/`: `puffer-save.sh`, and `env` (mode 600) with
+`PUFFERPANEL_URL`, `PUFFERPANEL_USER` and `PUFFERPANEL_PASSWORD`. Optional settings are listed at the top of the script.
+
+- **Account:** login is by **email**, two-factor off. Give it these global permissions, which cover current and future
+  servers: `login`, `server.view`, `server.status`, `server.console`, `server.console.send`. The web UI has no switches
+  for the `server.*` ones; use `PUT /api/users/<id>/perms` with `{"scopes":[…]}` as an admin (it replaces the list).
+  Check with `sh /config/pufferpanel/puffer-save.sh check` (sends no commands).
+- **Hooks**, both with on-error `FATAL`: `… pre` on `SNAPSHOT_START`; `… post` on `SNAPSHOT_END` **and**
+  `SNAPSHOT_ERROR` (Backrest doesn't fire `SNAPSHOT_END` when a start hook fails).
+- **Schedule and retention:** `0 */4 * * *`, 6 hourly, 7 daily, 4 weekly.
+- **Excludes**, under the servers volume: `backups`, `binaries`, `cache`, `.cache`.
+- **Safety net:** a PufferPanel task on each Minecraft server that sends `save-on` between backups, in case Backrest
+  dies in the middle of one. PufferPanel's cron has a seconds field: `0 30 1-23/4 * * *`.
+
+If a save isn't confirmed within 180 s, saving is turned back on and that backup is cancelled. If the account can't see
+a server, the backup is still made but reported as failed; leftover definition files go in `PUFFER_IGNORE_SERVERS`.
+Hytale servers are not paused.
+
+`scripts/test-backup.sh` tests all of this, including a restore, with real PufferPanel, Backrest and Minecraft
+containers (about a minute; not run in CI).
+
 ## Local build
 
 ```bash
